@@ -329,7 +329,8 @@ struct
       val d2 = ry2 * odd * odd + 4 * rx2 * below * below - 4 * rx2 * ry2
       (* Region 2 takes one step per row, so a flat ellipse reaches the axis
          row before x reaches rx; the rest of its tip lies on that row. *)
-      fun tip x = if x > rx then () else (f (x, 0); tip (x + 1))
+      fun tip x = if x > rx then ()
+                  else (f (x, 0); if x = rx then () else tip (x + 1))
     in
       tip (region2 (x1, y1, dx1, dy1, d2))
     end
@@ -457,17 +458,16 @@ struct
     let
       val c = toCanvas img
       val () = checkImage src
-      val (dx, dy) = bigPt dst
-      (* source rows and columns that land on the canvas *)
-      fun visible (offset, srcSize, size) =
-        eachWithin srcSize (~offset, big size - 1 - offset)
+      val (dx, dy) = dst
+      (* The canvas columns or rows that a source of the given size covers
+         from the given offset. *)
+      fun covered (size, offset, srcSize) =
+        eachWithin size (big offset, big offset + big srcSize - 1)
     in
-      visible (dy, #height src, #height c)
-        (fn j =>
-           visible (dx, #width src, #width c)
-             (fn i =>
-                put c (L.toInt (dx + big i), L.toInt (dy + big j))
-                      (Image.getPixel src (i, j))));
+      covered (#height c, dy, #height src)
+        (fn y =>
+           covered (#width c, dx, #width src)
+             (fn x => put c (x, y) (Image.getPixel src (x - dx, y - dy))));
       freeze c
     end
 end

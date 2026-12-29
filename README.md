@@ -73,7 +73,9 @@ alpha of `0` leaves the destination unchanged.
 `fillPolygon` and `fillTriangle` set every pixel of the outline plus every pixel
 whose center is inside, so a square from `(0,0)` to `(10,10)` covers 11 x 11
 pixels and a fill always contains the matching `triangle`/`polyline`. Two
-polygons that share an edge both cover it.
+polygons that share an edge both cover it. Fills overwrite rather than blend, so
+with a translucent color the shared edge is not darker, it belongs to whichever
+polygon was drawn last.
 
 ### Ellipses and arcs
 
