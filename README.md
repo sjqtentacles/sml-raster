@@ -19,7 +19,8 @@ gradient sky drawn straight into the buffer, then `fillCircle`/`circle`/`line`
 - Efficient internals: each op materializes the pixel bytes into a mutable
   `Word8Array`, mutates while drawing, then freezes back to an immutable image.
 - **Always clipped**: drawing partially (or fully) off-screen is safe and never
-  raises — out-of-bounds pixels are silently skipped.
+  raises — out-of-bounds pixels are silently skipped, and huge shapes cost no
+  more than the pixels they cover (plus their radius, for round ones).
 - Deterministic and byte-identical across **MLton** and **Poly/ML**.
 
 ## Primitives
@@ -41,9 +42,9 @@ All operations live in `structure Raster :> RASTER` and have the form
 | `fillEllipse` | Filled ellipse, bounded by the midpoint outline        |
 | `arc`         | Circular arc over an angular sweep (full turn = circle)|
 | `triangle`    | Triangle outline                                       |
-| `fillTriangle`| Scanline-filled triangle                               |
+| `fillTriangle`| Scanline-filled triangle, outline included             |
 | `polyline`    | Connected sequence of line segments                    |
-| `fillPolygon` | Scanline-filled polygon (even-odd rule)                |
+| `fillPolygon` | Scanline-filled polygon (even-odd), outline included   |
 | `blit`        | Copy a source image over the destination at an offset  |
 
 ### Coordinates and color
@@ -53,15 +54,28 @@ Images are RGBA8, row-major, top-left origin (matching `sml-image`). Colors are
 
 ### Blending
 
-`blendPixel` performs straight alpha-over compositing, rounded to nearest:
+`blendPixel` performs source-over compositing of straight (non-premultiplied)
+colors, rounded to nearest:
 
 ```
-out = (src * a + dst * (255 - a) + 127) div 255
+ao        = a * 255 + da * (255 - a)
+out color = (src * a * 255 + dst * da * (255 - a) + ao div 2) div ao
+out alpha = (ao + 127) div 255
 ```
 
-per channel, where `a` is the source alpha (`0`–`255`). The result alpha is
-composited the same way against the destination alpha. An alpha of `255`
-overwrites; an alpha of `0` leaves the destination unchanged.
+where `a` is the source alpha and `da` the destination alpha (`0`–`255`). Over
+an opaque destination this is `(src * a + dst * (255 - a) + 127) div 255` per
+color channel, and the result stays opaque. An alpha of `255` overwrites; an
+alpha of `0` leaves the destination unchanged.
+
+### Filled polygons
+
+`fillPolygon` and `fillTriangle` set every pixel of the outline plus every pixel
+whose center is inside, so a square from `(0,0)` to `(10,10)` covers 11 x 11
+pixels and a fill always contains the matching `triangle`/`polyline`. Two
+polygons that share an edge both cover it. Fills overwrite rather than blend, so
+with a translucent color the shared edge is not darker, it belongs to whichever
+polygon was drawn last.
 
 ### Ellipses and arcs
 
@@ -176,7 +190,7 @@ make test-poly   # Poly/ML
 make all-tests   # both
 ```
 
-Both compilers report `106 passed, 0 failed`. The ellipse arc tests assert
+Both compilers report `142 passed, 0 failed`. The ellipse arc tests assert
 that a full-turn `arc` produces a byte-identical framebuffer to `circle`, that
 the rasterized `ellipse` is symmetric about both axes, and that `fillEllipse`
 is bounded exactly by the outline.
